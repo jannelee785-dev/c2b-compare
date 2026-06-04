@@ -1,6 +1,6 @@
 // === Compare2Best Background Service Worker ===
 // Manages side panel state, product matching, and DB auto-import.
-// v1.3.3 — fixed double-injection guard + background ping instead of re-inject
+// v1.3.4 — rewritten extractDetailParams: text-first strategy
 
 const CONFIG = {
   apiBase: 'https://www.compare2best.com',
@@ -315,7 +315,7 @@ chrome.action.onClicked.addListener(async (tab) => {
 
 chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(() => {});
 
-console.log('[C2B] Background service worker loaded — v1.3.3');
+console.log('[C2B] Background service worker loaded — v1.3.4');
 
 // ─── Hot-update version check ───
 async function checkHotUpdate() {

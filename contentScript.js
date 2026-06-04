@@ -473,17 +473,158 @@
   }
 
   // ─── Extract technical parameters from detail page DOM ───
+  // Strategy: text fallback first (most reliable across all platforms),
+  // then DOM scanning, then JSON-LD as bonus.
   function extractDetailParams() {
     const result = {};
+    const fullText = (document.body?.textContent || '') + ' ' + (document.title || '');
 
-    // ── Step 1: Try JSON-LD structured data ──
+    // ═══════════════════════════════════════════════
+    // STEP 1: Full-page text regex (ALWAYS works)
+    // ═══════════════════════════════════════════════
+    
+    // Wattage: "12W", "12 Watt", "Power:12W", "12 watts", "12w"
+    let m = fullText.match(/(?:power|wattage|watt|功率|瓦)[\s:]*(\d+(?:\.\d+)?)\s*W\b/i)
+          || fullText.match(/(\d+(?:\.\d+)?)\s*W(?:att|atts)?\b/i)
+          || fullText.match(/(\d+(?:\.\d+)?)\s*瓦/i);
+    if (m && !result.wattage) { const v = parseFloat(m[1]); if (v >= 1 && v <= 2000) result.wattage = v; }
+
+    // Lumens: "1200lm", "1200 lumens", "Luminous Flux:1200lm"
+    m = fullText.match(/(?:lumen|luminous\s*flux|lm|光通量|流明)[\s:]*(\d[\d,]*)\s*(?:lm|lumen|lumens)?\b/i)
+     || fullText.match(/(\d[\d,]*)\s*(?:lm|lumen|lumens)\b/i);
+    if (m && !result.lumens) { const v = parseInt(m[1].replace(/,/g, '')); if (v >= 50 && v <= 200000) result.lumens = v; }
+
+    // CCT: "3000K", "Color Temperature: 3000K", "4000 K", "3000-6500K"
+    m = fullText.match(/(?:cct|color\s*temp|色温|kelvin)[\s:]*(\d{4})\s*K\b/i)
+     || fullText.match(/(\d{4})\s*K\b/);
+    if (m && !result.cct) { const v = parseInt(m[1]); if (v >= 1500 && v <= 10000) result.cct = v; }
+
+    // CRI: "CRI>90", "CRI ≥ 90", "Ra>80", "CRI(Ra):90"
+    m = fullText.match(/(?:CRI|Ra|显色|rendering\s*index)[\s:>()≥]*(\d{2,3})/i);
+    if (m && !result.cri) { const v = parseInt(m[1]); if (v >= 50 && v <= 100) result.cri = v; }
+
+    // CRI R9: "R9>50"
+    m = fullText.match(/R[\s-]?9[\s:>()≥]*(\d+)/i);
+    if (m && !result.cri_r9) result.cri_r9 = parseInt(m[1]);
+
+    // IP Rating: "IP65", "IP 65", "IP65/IP67"
+    m = fullText.match(/(?:IP|防护|protection\s*class|ingress)[\s:]*(\d{2})/i)
+     || fullText.match(/\bIP\s*(\d{2})\b/i);
+    if (m && !result.ip_rating) result.ip_rating = 'IP' + m[1];
+
+    // Beam angle: "24°", "120°", "Beam Angle: 60 degree"
+    m = fullText.match(/(?:beam\s*angle|光束角|angle)[\s:]*(\d{2,3})\s*(?:°|deg|degree)?/i)
+     || fullText.match(/(\d{2,3})\s*(?:°|deg|degree)/);
+    if (m && !result.beam_angle) { const v = parseInt(m[1]); if (v >= 8 && v <= 180) result.beam_angle = v; }
+
+    // Input Voltage: "AC 220V", "110-240V", "Input Voltage:220V", "AC85-265V"
+    m = fullText.match(/(?:input\s*voltage|voltage|电压|rated\s*voltage)[\s:]*([\d.\-]+\s*V)/i)
+     || fullText.match(/(?:AC|DC)\s*([\d.\-]+\s*V)/i);
+    if (m && !result.input_voltage) result.input_voltage = m[1].trim();
+
+    // Power Factor: "PF>0.9", "PF 0.95", "Power Factor: 0.9"
+    m = fullText.match(/(?:PF|power\s*factor|功率因数)[\s:>()≥]*(\d*\.?\d+)/i);
+    if (m && !result.power_factor) { const v = parseFloat(m[1]); if (v > 0 && v <= 1) result.power_factor = v; }
+
+    // Efficacy: "100 lm/W", "Efficacy: 120lm/w"
+    m = fullText.match(/(?:efficacy|光效|efficiency)[\s:]*(\d+)\s*lm\/w/i)
+     || fullText.match(/(\d+)\s*lm\/w/i);
+    if (m && !result.efficacy) { const v = parseInt(m[1]); if (v >= 20 && v <= 250) result.efficacy = v; }
+
+    // Lifetime: "50000 hours", "50,000 hrs", "Lifetime:50000H"
+    m = fullText.match(/(?:life|寿命|lifespan|lifetime|l70)[\s:]*(\d[\d,]*)\s*(?:hours|hrs|h|小时)\b/i)
+     || fullText.match(/(\d[\d,]*)\s*(?:hours|hrs)\b/i);
+    if (m && !result.lifetime_hours) { const v = parseInt(m[1].replace(/,/g, '')); if (v >= 1000 && v <= 200000) result.lifetime_hours = v; }
+
+    // Warranty: "3 years warranty", "5 Year Warranty", "Warranty: 2 years"
+    m = fullText.match(/(?:warranty|保修|质保|guarantee)[\s:]*(\d+)\s*(?:year|yr|年)/i)
+     || fullText.match(/(\d+)\s*(?:year|yr|年)\s*(?:warranty|质保|保修)/i);
+    if (m && !result.warranty_years) { const v = parseInt(m[1]); if (v >= 1 && v <= 25) result.warranty_years = v; }
+
+    // Dimming: "Dimmable", "Dimming: Yes", "Triac dimming"
+    m = fullText.match(/(?:dimming|dim|调光|dimmable)[\s:]*(\w+)?/i);
+    if (m && !('dimming' in result)) {
+      result.dimming = /yes|true|support|可|是|triac|0-10|dali/i.test(m[1] || m[0]) ? 1 : 0;
+    }
+    if (!('dimming' in result) && /dimmable|triac\s*dim|0-10v\s*dim|dali\s*dim/i.test(fullText)) {
+      result.dimming = 1;
+    }
+
+    // Flicker Free: "Flicker Free", "No Flicker"
+    if (/flicker[\s-]*free|no\s*flicker|无频闪/i.test(fullText)) result.flicker_free = 1;
+
+    // ═══════════════════════════════════════════════
+    // STEP 2: DOM spec/attribute tables (bonus, may fill gaps)
+    // ═══════════════════════════════════════════════
+    const containerSelectors = [
+      '[class*="attribute-item"]', '[class*="doo-prop-item"]',
+      '[class*="mod-detail-attr"] tr', '[class*="product-attr"] tr',
+      '[class*="spec-item"]', '[class*="param-item"]',
+      '.product-property-list li', '[class*="sku-property"] li',
+      '[class*="specification"] tr', '[class*="specs-module"] tr',
+      '#productDetails_techSpec_section_1 tr', '.prodDetTable tr',
+      '.a-section.a-spacing-small tr', '[id*="technical"] tr',
+      '[class*="spec"] tr', '[class*="param"] tr',
+      'table[class*="detail"] tr', 'table[class*="attr"] tr',
+      'li[class*="property"]', '[class*="prop-item"]'
+    ];
+
+    for (const sel of containerSelectors) {
+      const rows = document.querySelectorAll(sel);
+      if (rows.length === 0) continue;
+      for (const row of rows) {
+        const text = (row.textContent || '').trim();
+        if (!text || text.length > 200) continue;
+        let label = '', value = '';
+        const th = row.querySelector('th, dt, [class*="label"], [class*="key"], [class*="name"]');
+        const td = row.querySelector('td, dd, [class*="value"], [class*="val"]');
+        if (th && td) { label = th.textContent.trim(); value = td.textContent.trim(); }
+        if (!label) {
+          const parts = text.split(/[：:]\s*/);
+          if (parts.length >= 2) { label = parts[0].trim(); value = parts.slice(1).join(': ').trim(); }
+        }
+        if (!label) {
+          const spans = row.querySelectorAll('span');
+          if (spans.length >= 2) { label = spans[0].textContent.trim(); value = spans[spans.length - 1].textContent.trim(); }
+        }
+        if (!label || !value) continue;
+        label = label.replace(/[：:\s]+$/g, '').toLowerCase().trim();
+        value = value.replace(/[：:\s]+$/g, '').trim();
+
+        const labelMappings = [
+          { regex: /^(wattage|watt|power|功率|瓦数|rated power|w\s*$|power rating)/i, field: 'wattage', parse: v => { const n = parseFloat(v); return (n >= 1 && n <= 2000) ? n : null; } },
+          { regex: /^(lumen|luminous flux|lm|光通量|流明|brightness)/i, field: 'lumens', parse: v => parseInt(v) },
+          { regex: /^(cct|color temperature|色温|correlated color temp|kelvin)/i, field: 'cct', parse: v => parseInt(v) },
+          { regex: /^(cri|color rendering index|显色指数|ra\s*$|cri ra)/i, field: 'cri', parse: v => parseInt(v) },
+          { regex: /^(r[\s-]?9|cri r9|cri r[\s-]?9)/i, field: 'cri_r9', parse: v => parseInt(v) },
+          { regex: /^(ip rating|防护等级|ip\s*$|protection class|ingress protection)/i, field: 'ip_rating', parse: v => v.replace(/[^A-Za-z0-9]/g, '') },
+          { regex: /^(beam angle|光束角|angle|light angle)/i, field: 'beam_angle', parse: v => parseInt(v) },
+          { regex: /^(input voltage|voltage|电压|rated voltage|operating voltage|ac input)/i, field: 'input_voltage', parse: v => v },
+          { regex: /^(power factor|pf\s*$|功率因数|pf\s*[>≥]|power factor\s*[>≥])/i, field: 'power_factor', parse: v => parseFloat(v) },
+          { regex: /^(efficacy|lm\/w|光效|luminous efficacy|efficiency)/i, field: 'efficacy', parse: v => parseFloat(v) },
+          { regex: /^(life|寿命|lifespan|rated life|operating life|lifetime|l70|rated hours)/i, field: 'lifetime_hours', parse: v => parseInt(v) },
+          { regex: /^(warranty|保修|质保|guarantee)/i, field: 'warranty_years', parse: v => parseInt(v) },
+          { regex: /^(dimming|dim|调光|dimmable)/i, field: 'dimming', parse: v => /yes|true|support|可|是/i.test(v) ? 1 : 0 },
+          { regex: /^(flicker|频闪|flicker free)/i, field: 'flicker_free', parse: v => /yes|true|free|no|无/i.test(v) ? 1 : 0 },
+        ];
+        for (const mapping of labelMappings) {
+          if (mapping.regex.test(label) && !(mapping.field in result)) {
+            try { const parsed = mapping.parse(value); if (parsed !== null && parsed !== undefined && !isNaN(parsed) && parsed !== '') result[mapping.field] = parsed; } catch(e) {}
+            break;
+          }
+        }
+      }
+    }
+
+    // ═══════════════════════════════════════════════
+    // STEP 3: JSON-LD structured data (bonus)
+    // ═══════════════════════════════════════════════
     try {
       const scripts = document.querySelectorAll('script[type="application/ld+json"]');
       for (const s of scripts) {
         try {
           const ld = JSON.parse(s.textContent);
           if (!ld) continue;
-          // Can be @graph array or single object
           const items = ld['@graph'] || [ld];
           for (const item of items) {
             if (item['@type'] === 'Product' || item.additionalProperty) {
@@ -491,8 +632,8 @@
               for (const ap of props) {
                 const key = (ap.name || '').toLowerCase();
                 const val = ap.value;
-                if (!val) continue;
-                if (/(watt|power|wattage)/i.test(key)) result.wattage = parseFloat(val);
+                if (!val || (key in result)) continue;
+                if (/(watt|power|wattage)/i.test(key)) { const n = parseFloat(val); if (n >= 1 && n <= 2000) result.wattage = n; }
                 else if (/(lumen|luminous\s*flux)/i.test(key)) result.lumens = parseInt(val);
                 else if (/(color\s*temp|cct|色温)/i.test(key)) result.cct = parseInt(val);
                 else if (/(cri|color\s*rendering|显色)/i.test(key)) result.cri = parseInt(val);
@@ -513,165 +654,12 @@
       }
     } catch(e) {}
 
-    // ── Step 2: Scan DOM spec/attribute tables ──
-    // Common containers on B2B platforms
-    const containerSelectors = [
-      // Alibaba product detail specs
-      '[class*="attribute-item"]', '[class*="doo-prop-item"]',
-      '[class*="mod-detail-attr"] tr', '[class*="product-attr"] tr',
-      '[class*="spec-item"]', '[class*="param-item"]',
-      // AliExpress specs
-      '.product-property-list li', '[class*="sku-property"] li',
-      '[class*="specification"] tr', '[class*="specs-module"] tr',
-      // Amazon tech specs
-      '#productDetails_techSpec_section_1 tr', '.prodDetTable tr',
-      '.a-section.a-spacing-small tr', '[id*="technical"] tr',
-      // Generic
-      '[class*="spec"] tr', '[class*="param"] tr',
-      'table[class*="detail"] tr', 'table[class*="attr"] tr',
-      // List items with label:value pairs
-      'li[class*="property"]', '[class*="prop-item"]'
-    ];
-
-    const specs = [];
-    for (const sel of containerSelectors) {
-      const rows = document.querySelectorAll(sel);
-      if (rows.length === 0) continue;
-
-      for (const row of rows) {
-        const text = row.textContent?.trim() || '';
-        if (!text || text.length > 200) continue;
-
-        // Try to split label:value — many patterns
-        let label = '', value = '';
-        // Pattern 1: <th>Label</th><td>Value</td>
-        const th = row.querySelector('th, dt, [class*="label"], [class*="key"], [class*="name"]');
-        const td = row.querySelector('td, dd, [class*="value"], [class*="val"]');
-        if (th && td) {
-          label = th.textContent.trim();
-          value = td.textContent.trim();
-        }
-        // Pattern 2: "Label: Value" or "Label Value" in single element
-        if (!label) {
-          const parts = text.split(/[：:]\s*/);
-          if (parts.length >= 2) {
-            label = parts[0].trim();
-            value = parts.slice(1).join(': ').trim();
-          }
-        }
-        // Pattern 3: Two spans side by side
-        if (!label) {
-          const spans = row.querySelectorAll('span');
-          if (spans.length >= 2) {
-            label = spans[0].textContent.trim();
-            value = spans[spans.length - 1].textContent.trim();
-          }
-        }
-
-        if (!label || !value) continue;
-
-        // Clean up label (remove trailing colon, etc.)
-        label = label.replace(/[：:\s]+$/g, '').toLowerCase().trim();
-        value = value.replace(/[：:\s]+$/g, '').trim();
-
-        // Map known labels to fields (only set if not already found in JSON-LD)
-        const labelMappings = [
-          // Wattage / Power
-          { regex: /^(wattage|watt|power|功率|瓦数|rated power|w\s*$|power rating)/i, field: 'wattage', parse: v => parseFloat(v) },
-          // Lumens
-          { regex: /^(lumen|luminous flux|lm|光通量|流明|brightness)/i, field: 'lumens', parse: v => parseInt(v) },
-          // CCT / Color Temperature
-          { regex: /^(cct|color temperature|色温|correlated color temp|kelvin)/i, field: 'cct', parse: v => parseInt(v) },
-          // CRI
-          { regex: /^(cri|color rendering index|显色指数|ra\s*$|cri ra)/i, field: 'cri', parse: v => parseInt(v) },
-          // CRI R9
-          { regex: /^(r[\s-]?9|cri r9|cri r[\s-]?9)/i, field: 'cri_r9', parse: v => parseInt(v) },
-          // IP Rating
-          { regex: /^(ip rating|防护等级|ip\s*$|protection class|ingress protection)/i, field: 'ip_rating', parse: v => v.replace(/[^A-Za-z0-9]/g, '') },
-          // Beam Angle
-          { regex: /^(beam angle|光束角|angle|light angle)/i, field: 'beam_angle', parse: v => parseInt(v) },
-          // Input Voltage
-          { regex: /^(input voltage|voltage|电压|rated voltage|operating voltage|ac input)/i, field: 'input_voltage', parse: v => v },
-          // Power Factor
-          { regex: /^(power factor|pf\s*$|功率因数|pf\s*[>≥]|power factor\s*[>≥])/i, field: 'power_factor', parse: v => parseFloat(v) },
-          // Efficacy (lm/W)
-          { regex: /^(efficacy|lm\/w|光效|luminous efficacy|efficiency)/i, field: 'efficacy', parse: v => parseFloat(v) },
-          // Lifetime
-          { regex: /^(life|寿命|lifespan|rated life|operating life|lifetime|l70|rated hours)/i, field: 'lifetime_hours', parse: v => parseInt(v) },
-          // Warranty
-          { regex: /^(warranty|保修|质保|guarantee)/i, field: 'warranty_years', parse: v => parseInt(v) },
-          // Dimming
-          { regex: /^(dimming|dim|调光|dimmable)/i, field: 'dimming', parse: v => /yes|true|support|可|是/i.test(v) ? 1 : 0 },
-          // Flicker Free
-          { regex: /^(flicker|频闪|flicker free)/i, field: 'flicker_free', parse: v => /yes|true|free|no|无/i.test(v) ? 1 : 0 },
-        ];
-
-        for (const mapping of labelMappings) {
-          if (mapping.regex.test(label) && !(mapping.field in result)) {
-            try {
-              const parsed = mapping.parse(value);
-              if (parsed !== null && parsed !== undefined && !isNaN(parsed) && parsed !== '') {
-                result[mapping.field] = parsed;
-              }
-            } catch(e) {}
-            break;
-          }
-        }
-        specs.push({ label, value });
-      }
-
-      // If we found enough specs, stop trying other selectors
-      if (specs.length >= 5) break;
-    }
-
-    // ── Step 3: Fallback — scan all visible text for key-value pairs (always run) ──
-    // Some sites use plain text "Wattage: 12W" in description body
-    const fullText = document.body?.textContent || '';
-
-    // Wattage: "12W" or "12 watts" or "12 Watt"
-    const wattMatch = fullText.match(/(\d+(?:\.\d+)?)\s*(?:W|watt|Watts)\b/i);
-    if (wattMatch && !result.wattage) result.wattage = parseFloat(wattMatch[1]);
-
-    // Lumens: "1200lm" or "1200 lumens"
-    const lumenMatch = fullText.match(/(\d+(?:,\d{3})*(?:\.\d+)?)\s*(?:lm|lumens|lumen)\b/i);
-    if (lumenMatch && !result.lumens) result.lumens = parseInt(lumenMatch[1].replace(/,/g, ''));
-
-    // CCT: "3000K" or "4000 K"
-    const cctMatch = fullText.match(/(\d{4})\s*K\b/);
-    if (cctMatch && !result.cct) result.cct = parseInt(cctMatch[1]);
-
-    // CRI: "CRI>90" or "CRI ≥ 90" or "CRI 90"
-    const criMatch = fullText.match(/(?:CRI|Ra)\s*[>≥]?\s*(\d{2,3})/i);
-    if (criMatch && !result.cri) result.cri = parseInt(criMatch[1]);
-
-    // IP rating: "IP65" or "IP 65"
-    const ipMatch = fullText.match(/IP\s*(\d{2})/i);
-    if (ipMatch && !result.ip_rating) result.ip_rating = 'IP' + ipMatch[1];
-
-    // Beam angle: "24°" or "36 degree"
-    const baMatch = fullText.match(/(\d{2,3})\s*(?:°|deg|degree)/i);
-    if (baMatch && !result.beam_angle) result.beam_angle = parseInt(baMatch[1]);
-
-    // Lifetime: "50000 hours" or "50,000 hrs"
-    const lifeMatch = fullText.match(/(\d{2,5}(?:,\d{3})*)\s*(?:hours|hrs|h)\b/i);
-    if (lifeMatch && !result.lifetime_hours) result.lifetime_hours = parseInt(lifeMatch[1].replace(/,/g, ''));
-
-    // Warranty: "3 years" or "5 year"
-    const warMatch = fullText.match(/(\d+)\s*(?:year|yr)s?\s*(?:warranty|质保|保修)/i);
-    if (warMatch && !result.warranty_years) result.warranty_years = parseInt(warMatch[1]);
-
-    // Power factor: "PF>0.9" or "power factor 0.95"
-    const pfMatch = fullText.match(/(?:PF|power factor)\s*[>≥]?\s*(0?\.\d+)/i);
-    if (pfMatch && !result.power_factor) result.power_factor = parseFloat(pfMatch[1]);
-
-    // Voltage: "AC 220V" or "110-240V" or "Input: 220V"
-    const vMatch = fullText.match(/(?:AC|DC|Input|输入|Voltage|电压)[\s:]*(\d{2,3}(?:[–\-]\d{2,3})?\s*V)/i);
-    if (vMatch && !result.input_voltage) result.input_voltage = vMatch[1];
-
     // ── Log found params for debugging ──
     const keys = Object.keys(result).filter(k => result[k] !== null && result[k] !== undefined);
     if (keys.length > 0) {
-      console.log('[C2B] Extracted technical params:', keys.map(k => `${k}=${result[k]}`).join(', '));
+      console.log('[C2B] Extracted technical params:', keys.map(k => k + '=' + result[k]).join(', '));
+    } else {
+      console.log('[C2B] No technical params found — page text length:', fullText.length);
     }
     return result;
   }
@@ -808,7 +796,7 @@
   }
 
   // ─── Bootstrap ───
-  console.log('[C2B v1.3.3] Content script loaded — platform:', PLATFORM);
+  console.log('[C2B v1.3.4] Content script loaded — platform:', PLATFORM);
   console.log('[C2B] Hostname:', location.hostname, '| URL:', location.href.substring(0, 120));
   console.log('[C2B] Max retries:', (PLATFORM === '1688') ? 60 : 25, '| Interval: 500ms');
   startScraping();
