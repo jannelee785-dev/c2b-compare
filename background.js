@@ -1,6 +1,6 @@
 // === Compare2Best Background Service Worker ===
 // Manages side panel state, product matching, and DB auto-import.
-// v1.3.1 — fixed API endpoints + technical parameter extraction + polling
+// v1.3.3 — fixed double-injection guard + background ping instead of re-inject
 
 const CONFIG = {
   apiBase: 'https://www.compare2best.com',
@@ -33,13 +33,33 @@ function getCached(k) {
 }
 function setCache(k, d) { memoryCache.set(k, { ts: Date.now(), data: d }); }
 
-// ─── Inject content script into current tab ───
+// ─── Inject or ping content script in current tab ───
 async function injectScraper(tabId) {
+  // First try: send a ping to already-running content script (manifest-injected)
+  try {
+    const resp = await chrome.tabs.sendMessage(tabId, { action: 'getProducts' });
+    if (resp && resp.products && resp.products.length > 0) {
+      console.log('[C2B] Content script already running, got', resp.products.length, 'products via ping');
+      try {
+        chrome.runtime.sendMessage({ action: 'pageProducts', products: resp.products });
+      } catch(e) {}
+      return true;
+    }
+    if (resp) {
+      console.log('[C2B] Content script alive but no products yet — waiting for __c2b_scraped');
+      return true; // alive, will send products via __c2b_scraped when ready
+    }
+  } catch(e) {
+    // Content script not running yet — inject it
+    console.log('[C2B] Content script not responding, injecting...');
+  }
+
   try {
     await chrome.scripting.executeScript({
       target: { tabId },
       files: ['contentScript.js']
     });
+    console.log('[C2B] Injected content script into tab', tabId);
     return true;
   } catch (err) {
     console.warn('[C2B] Injection failed:', err.message);
@@ -295,7 +315,7 @@ chrome.action.onClicked.addListener(async (tab) => {
 
 chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(() => {});
 
-console.log('[C2B] Background service worker loaded — v1.3.2');
+console.log('[C2B] Background service worker loaded — v1.3.3');
 
 // ─── Hot-update version check ───
 async function checkHotUpdate() {

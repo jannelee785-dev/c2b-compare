@@ -5,6 +5,10 @@
 // Starts immediately and retries until products are found.
 
 (function() {
+  // Prevent double injection (manifest auto-injects + background may call executeScript)
+  if (window.__C2B_INJECTED) { console.log('[C2B] Already injected, skipping duplicate'); return; }
+  window.__C2B_INJECTED = true;
+
   const PLATFORM = detectPlatform();
   let sentHashes = new Set(); // deduplicate
 
@@ -804,7 +808,7 @@
   }
 
   // ─── Bootstrap ───
-  console.log('[C2B v1.3.2] Content script loaded — platform:', PLATFORM);
+  console.log('[C2B v1.3.3] Content script loaded — platform:', PLATFORM);
   console.log('[C2B] Hostname:', location.hostname, '| URL:', location.href.substring(0, 120));
   console.log('[C2B] Max retries:', (PLATFORM === '1688') ? 60 : 25, '| Interval: 500ms');
   startScraping();
