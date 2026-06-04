@@ -419,22 +419,32 @@
     const modelMatch = bestTitle.match(/[A-Z]{2,}[\-\s]?\d{2,}[A-Z0-9\-]*/);
     if (!model && modelMatch) model = modelMatch[0];
 
-    // Image
-    const ogImage = document.querySelector('meta[property="og:image"]')?.getAttribute('content') || '';
-    const imgSelectors = [
-      '[class*="product-img"] img', '[class*="gallery"] img',
-      '[class*="main-img"] img', '[class*="preview"] img'
-    ];
-    let image = ogImage;
+    // Image — try multiple strategies
+    let image = '';
+    // Strategy 1: og:image meta
+    image = document.querySelector('meta[property="og:image"]')?.getAttribute('content') || '';
+    // Strategy 2: first large product image
     if (!image) {
-      for (const sel of imgSelectors) {
-        const img = document.querySelector(sel);
-        if (img) {
-          image = img.getAttribute('src') || img.getAttribute('data-src') || '';
-          if (image) break;
-        }
+      const allImgs = document.querySelectorAll('img');
+      for (const img of allImgs) {
+        const src = img.src || img.getAttribute('data-src') || '';
+        if (!src || src.includes('icon') || src.includes('logo') || src.includes('avatar')) continue;
+        if (img.naturalWidth > 200 || img.width > 200) { image = src; break; }
       }
     }
+    // Strategy 3: any img with product in class/id
+    if (!image) {
+      const img = document.querySelector('img[src*="alicdn"], img[src*="ae01"], img[src*="ae-pic"], img[id*="main"]');
+      if (img) image = img.src || img.getAttribute('data-src') || '';
+    }
+    // Collect all product images for array
+    const allProductImgs = [];
+    if (image) allProductImgs.push(image);
+    // Also grab any additional gallery images
+    document.querySelectorAll('img[src*="alicdn"], img[src*="ae01"], img[src*="ae-pic"]').forEach(img => {
+      const src = img.src || img.getAttribute('data-src') || '';
+      if (src && !allProductImgs.includes(src) && img.naturalWidth > 100) allProductImgs.push(src);
+    });
 
     // ─── Extract technical parameters ───
     const params = extractDetailParams();
@@ -446,6 +456,7 @@
       model: model || '',
       price: priceNum,
       image: image,
+      images: allProductImgs,
       moq: moq,
       lead_time: lead_time,
       certifications: certifications,
@@ -796,7 +807,7 @@
   }
 
   // ─── Bootstrap ───
-  console.log('[C2B v1.3.4] Content script loaded — platform:', PLATFORM);
+  console.log('[C2B v1.3.5] Content script loaded — platform:', PLATFORM);
   console.log('[C2B] Hostname:', location.hostname, '| URL:', location.href.substring(0, 120));
   console.log('[C2B] Max retries:', (PLATFORM === '1688') ? 60 : 25, '| Interval: 500ms');
   startScraping();
