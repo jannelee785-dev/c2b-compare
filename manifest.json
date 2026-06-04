@@ -1,0 +1,85 @@
+{
+  "manifest_version": 3,
+  "name": "Compare2Best Lighting Comparison Assistant",
+  "short_name": "LightingCompare",
+  "version": "1.3.2",
+  "description": "浏览阿里国际站LED灯饰产品时，自动提取产品信息并与Compare2Best平台产品对比。",
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "permissions": [
+    "activeTab",
+    "sidePanel",
+    "storage",
+    "scripting"
+  ],
+  "host_permissions": [
+    "https://www.alibaba.com/*",
+    "https://*.alibaba.com/*",
+    "https://www.1688.com/*",
+    "https://*.1688.com/*",
+    "https://detail.1688.com/*",
+    "https://www.aliexpress.com/*",
+    "https://*.aliexpress.com/*",
+        "https://www.amazon.com/*",
+        "https://*.amazon.com/*",
+        "https://www.made-in-china.com/*",
+        "https://*.made-in-china.com/*",
+        "https://www.globalsources.com/*",
+        "https://*.globalsources.com/*",
+        "https://www.compare2best.com/*",
+    "https://www.topaigeo.com/*"
+  ],
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://www.alibaba.com/*",
+        "https://*.alibaba.com/*",
+        "https://www.1688.com/*",
+        "https://*.1688.com/*",
+        "https://detail.1688.com/*",
+        "https://www.aliexpress.com/*",
+        "https://*.aliexpress.com/*",
+        "https://www.amazon.com/*",
+        "https://*.amazon.com/*",
+        "https://www.made-in-china.com/*",
+        "https://*.made-in-china.com/*",
+        "https://www.globalsources.com/*",
+        "https://*.globalsources.com/*"
+      ],
+      "js": ["contentScript.js"],
+      "run_at": "document_end"
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": ["contentScript.js", "inject.js"],
+      "matches": [
+        "https://www.alibaba.com/*", "https://*.alibaba.com/*",
+        "https://www.1688.com/*", "https://*.1688.com/*",
+        "https://detail.1688.com/*",
+        "https://www.aliexpress.com/*", "https://*.aliexpress.com/*",
+        "https://www.amazon.com/*", "https://*.amazon.com/*",
+        "https://www.made-in-china.com/*", "https://*.made-in-china.com/*",
+        "https://www.globalsources.com/*", "https://*.globalsources.com/*"
+      ]
+    }
+  ],
+  "side_panel": {
+    "default_path": "sidePanel.html"
+  },
+  "action": {
+    "default_title": "Compare2Best 灯饰对比助手 — 浏览LED产品时自动激活",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  }
+}

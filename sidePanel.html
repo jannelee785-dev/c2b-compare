@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Compare2Best 灯饰对比</title>
+  <link rel="stylesheet" href="sidePanel.css">
+</head>
+<body>
+  <div id="app">
+    <!-- Header -->
+    <div class="panel-header">
+      <div class="panel-logo">
+        <span class="logo-icon">💡</span>
+        <span class="logo-text">Compare2Best</span>
+        <span class="logo-badge">灯饰</span>
+      </div>
+      <button class="panel-close" id="btnClose" title="关闭">✕</button>
+    </div>
+
+    <!-- Update notification banner -->
+    <div id="updateBanner" style="display:none" class="update-banner"></div>
+
+    <!-- Loading state (initial) -->
+    <div class="loading" id="loadingState">
+      <div class="spinner"></div>
+      <p>正在获取页面产品信息...</p>
+    </div>
+
+    <!-- Product list (products found on current page) -->
+    <div class="product-list" id="productList" style="display:none">
+      <div class="section-header">
+        <span class="section-title" id="listTitle">当前页面产品</span>
+        <span class="section-count" id="listCount">0 个</span>
+      </div>
+      <div id="productCards"></div>
+    </div>
+
+    <!-- Match results (after user selects a product) -->
+    <div class="match-results" id="matchResults" style="display:none">
+      <div class="section-header">
+        <button class="btn-back" id="btnBack">← 返回列表</button>
+        <span class="section-title" id="matchTitle">对比结果</span>
+      </div>
+      <div class="selected-product" id="selectedProduct">
+        <div class="selected-title" id="selectedTitle">—</div>
+        <div class="selected-meta" id="selectedMeta">—</div>
+      </div>
+      <!-- Progress while matching -->
+      <div class="matching-progress" id="matchingProgress" style="display:none">
+        <div class="spinner"></div>
+        <span>正在匹配可比产品...</span>
+      </div>
+      <div id="matchCards"></div>
+      <div class="empty-match" id="emptyMatch" style="display:none">
+        <p>暂无匹配产品，我们已记录该信息</p>
+      </div>
+    </div>
+
+    <!-- Not a lighting product page -->
+    <div class="unsupported" id="unsupportedState" style="display:none">
+      <div class="unsupported-icon">💡</div>
+      <h4>灯饰专属对比工具</h4>
+      <p>当前页面不是灯饰产品。<br>浏览阿里国际站或1688上的LED照明产品时，本插件会自动激活对比功能。</p>
+      <div class="unsupported-sampling">
+        <span class="sampling-label">其他品类正在开发中</span>
+        <button class="btn btn-link" id="btnNotify">上线通知我 →</button>
+      </div>
+    </div>
+
+    <!-- Blocked by anti-bot -->
+    <div class="unsupported" id="blockedState" style="display:none">
+      <div class="unsupported-icon">🛡️</div>
+      <h4>页面被风控拦截</h4>
+      <p>当前页面触发了阿里/1688的反爬机制，插件暂时无法读取产品信息。</p>
+      <div class="blocked-actions">
+        <div class="blocked-tip">💡 在浏览器中登录阿里/1688账号后刷新页面即可正常使用</div>
+        <button class="btn btn-outline" id="btnBrowseDB">从数据库浏览灯饰产品 →</button>
+      </div>
+    </div>
+
+    <!-- Footer -->
+    <div class="panel-footer">
+      <a href="https://www.compare2best.com/lighting" target="_blank" class="footer-link">www.compare2best.com/lighting</a>
+      <span class="footer-sep">·</span>
+      <span class="footer-version">v1.3.2 灯饰版</span>
+    </div>
+
+    <!-- Auto-import status (silent, brief) -->
+    <div id="importStatus" style="display:none"></div>
+  </div>
+
+  <script src="sidePanel.js"></script>
+</body>
+</html>
